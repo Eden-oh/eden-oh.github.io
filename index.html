@@ -620,6 +620,72 @@
       user-select: none;
       pointer-events: none;
     }
+
+    /* 용량 늘리기 / PRO 구매 창 */
+    .choice-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(80, 50, 40, 0.35);
+      z-index: 10000;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .choice-overlay.active {
+      display: flex;
+    }
+    .choice-box {
+      width: 100%;
+      max-width: 320px;
+      background: #fff;
+      border: 1.5px solid #e6d3cb;
+      border-radius: 16px;
+      box-shadow: 0 4px 10px rgba(232, 140, 115, 0.4);
+      padding: 22px 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: center;
+    }
+    .choice-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 6px;
+    }
+    .choice-desc {
+      font-size: 13px;
+      color: #6b7280;
+    }
+    .choice-price {
+      font-size: 20px;
+      font-weight: 700;
+      color: #e07a5f;
+      margin: 2px 0 8px;
+    }
+    .choice-btn {
+      width: 100%;
+      height: 44px;
+      border-radius: 22px;
+      border: 1.5px solid #e8cfc4;
+      background: #fdf3e8;
+      color: #374151;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .choice-btn.primary {
+      background: #f4a58f;
+      border-color: #f4a58f;
+      color: #fff;
+    }
+    .choice-btn.ghost {
+      background: none;
+      border: none;
+      color: #9ca3af;
+      font-weight: 500;
+    }
   </style>
 </head>
 <body>
@@ -715,7 +781,32 @@
     <div class="modal-track" id="modal-track"></div>
   </div>
 
+  <!-- ==================== 4. 용량 늘리기 / PRO 구매 창 ==================== -->
+  <div id="storage-dialog" class="choice-overlay" onclick="if (event.target === this) window.closeDialogs()">
+    <div class="choice-box">
+      <div class="choice-title" id="storage-dialog-title"></div>
+      <div class="choice-desc" id="storage-dialog-usage"></div>
+      <button class="choice-btn" id="btn-ad-bonus" onclick="window.watchAdForBonus()"></button>
+      <button class="choice-btn primary" id="btn-open-pro" onclick="window.openProDialog()"></button>
+      <button class="choice-btn ghost" id="btn-storage-close" onclick="window.closeDialogs()"></button>
+    </div>
+  </div>
+
+  <div id="pro-dialog" class="choice-overlay" onclick="if (event.target === this) window.closeDialogs()">
+    <div class="choice-box">
+      <div class="choice-title" id="pro-dialog-title"></div>
+      <div class="choice-desc" id="pro-dialog-desc"></div>
+      <div class="choice-price" id="pro-dialog-price"></div>
+      <button class="choice-btn primary" id="btn-buy-pro" onclick="window.buyPro()"></button>
+      <button class="choice-btn" id="btn-restore-pro" onclick="window.restorePro()"></button>
+      <button class="choice-btn ghost" id="btn-pro-close" onclick="window.closeDialogs()"></button>
+    </div>
+  </div>
+
   <script>
+    // 광고 스위치: 광고를 연결하기 전까지 false (false면 '광고 보고 10MB 늘리기' 버튼 숨김)
+    const AD_ENABLED = false;
+
     // -------------------------------------------------------------
     // 오프라인 로컬 데이터베이스 (IndexedDB) 설정
     // -------------------------------------------------------------
@@ -723,51 +814,23 @@
     const DB_VERSION = 1;
     const STORE_NAME = 'diaries';
 
-    // 무료 버전 용량 제한 설정 (50MB)
+    // 무료 버전 용량 제한 설정 (50MB) + 광고 보너스 용량
     const FREE_LIMIT_BYTES = 50 * 1024 * 1024;
+    const BONUS_STEP_BYTES = 10 * 1024 * 1024;
     let isProUnlocked = localStorage.getItem('diary_pro_unlocked') === 'true';
+    let bonusBytes = parseInt(localStorage.getItem('diary_bonus_bytes'), 10) || 0;
+    let storageQuota = 0; // navigator.storage.estimate()의 quota (모르면 0)
     let currentTotalBytes = 0;
 
-    // [테스터 특전용 숨김 코드 - 정식 출시 때 이 블록만 삭제하면 됨]
-     const TESTER_MSG = {
-      ko: {
-        unlocked: '🎉 테스터 특전: PRO 무제한 모드가 활성화되었습니다!',
-        notice: '🎁 테스터 특전 안내\n\n상단의 용량 표시를 5번 연속 누르면 PRO 무제한 모드가 켜집니다.'
-      },
-      en: {
-        unlocked: '🎉 Tester perk: PRO Unlimited mode is now active!',
-        notice: '🎁 Tester Perk\n\nTap the storage indicator at the top 5 times in a row to unlock PRO Unlimited mode.'
-      }
-    };
+    // 용량 한도 = 50MB + 보너스
+    function getLimitBytes() {
+      return FREE_LIMIT_BYTES + bonusBytes;
+    }
 
-    let secretTapCount = 0;
-    let secretTapTimer = null;
-    window.addEventListener('DOMContentLoaded', () => {
-      const badge = document.getElementById('storage-usage-badge');
-      if (badge) {
-        badge.style.cursor = 'pointer';
-        badge.addEventListener('click', () => {
-          secretTapCount++;
-          clearTimeout(secretTapTimer);
-          secretTapTimer = setTimeout(() => { secretTapCount = 0; }, 1500);
-          if (secretTapCount >= 5) {
-            secretTapCount = 0;
-            isProUnlocked = true;
-            localStorage.setItem('diary_pro_unlocked', 'true');
-            calculateUsageAndUpdateUI();
-            alert((TESTER_MSG[currentLang] || TESTER_MSG.en).unlocked);
-          }
-        });
-      }
-    });    
-         // [테스터 공지 - 정식 출시 때 삭제]
-    window.addEventListener('DOMContentLoaded', () => {
-      if (isProUnlocked || localStorage.getItem('tester_notice_seen')) return;
-      localStorage.setItem('tester_notice_seen', 'true');
-      setTimeout(() => {
-        alert((TESTER_MSG[currentLang] || TESTER_MSG.en).notice);
-      }, 500);
-    });
+    // PRO이거나, 한도가 기기 저장 한계(quota) 이상이면 무제한으로 취급
+    function isUnlimited() {
+      return isProUnlocked || (storageQuota > 0 && getLimitBytes() >= storageQuota);
+    }
 
     function openLocalDB() {
       return new Promise((resolve, reject) => {
@@ -834,11 +897,11 @@
       });
       currentTotalBytes = bytes;
       const usedMB = (bytes / (1024 * 1024)).toFixed(1);
-      const limitMB = (FREE_LIMIT_BYTES / (1024 * 1024)).toFixed(0);
+      const limitMB = (getLimitBytes() / (1024 * 1024)).toFixed(0);
       const badge = document.getElementById('storage-usage-badge');
       if (badge) {
         const t = I18N[currentLang] || I18N.en;
-        badge.innerText = isProUnlocked ? t.proBadge : t.freeBadge(usedMB, limitMB);
+        badge.innerText = isUnlimited() ? t.proBadge : t.freeBadge(usedMB, limitMB);
       }
     }
 
@@ -858,7 +921,22 @@
         savingBtn: "용량 확인 및 저장 중...",
         emptyAlert: "제목, 내용, 또는 사진 중 하나 이상을 입력해 주세요.",
         maxPhotoAlert: (remain) => `사진은 최대 10장까지 가능합니다. (현재 추가 가능: ${remain}장)`,
-        limitAlert: (limit) => `무료 제공 용량(${limit}MB)을 모두 사용하셨습니다.\n더 많은 기록과 사진을 저장하려면 PRO 버전(용량 무제한)으로 업그레이드해 주세요!`,
+        limitMsgWithAd: "무료 용량이 다 찼어요. 결제하거나 광고를 시청하면 용량을 늘릴 수 있어요.",
+        limitMsg: "무료 용량이 다 찼어요. 결제하면 무제한으로 쓸 수 있어요.",
+        limitMsgUpdate: "구글 플레이에서 앱을 최신 버전으로 업데이트하면 용량을 늘릴 수 있어요.",
+        moreStorageTitle: "용량 늘리기",
+        adBonusBtn: "광고 보고 10MB 늘리기",
+        proBtn: (price) => price ? `PRO 무제한 (${price})` : "PRO 무제한",
+        closeBtn: "닫기",
+        proTitle: "👑 PRO 무제한",
+        proDesc: "한 번 결제로 영구 사용",
+        buyBtn: "구매하기",
+        restorePurchaseBtn: "구매 복원",
+        purchaseSuccess: "구매해 주셔서 감사합니다! PRO 무제한이 켜졌어요.",
+        purchaseFail: "결제를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.",
+        purchaseRestored: "구매 내역을 확인했어요. PRO 무제한이 켜졌어요.",
+        purchaseNotFound: "구매 내역을 찾지 못했어요.",
+        purchaseCheckFail: "구매 내역을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
         backupEmptyAlert: "백업할 기록이 없습니다.",
         backupError: "백업 파일 생성 중 오류가 발생했습니다: ",
         restoreInvalid: "올바른 백업 파일이 아닙니다.",
@@ -896,7 +974,22 @@
         savingBtn: "Checking & Saving...",
         emptyAlert: "Please enter a title, content, or at least one photo.",
         maxPhotoAlert: (remain) => `Up to 10 photos allowed. (Can add: ${remain} more)`,
-        limitAlert: (limit) => `You have reached the free storage limit (${limit}MB).\nUpgrade to PRO for unlimited storage!`,
+        limitMsgWithAd: "Your free storage is full. Buy PRO or watch an ad to get more storage.",
+        limitMsg: "Your free storage is full. Buy PRO to use unlimited storage.",
+        limitMsgUpdate: "Update the app to the latest version on Google Play to get more storage.",
+        moreStorageTitle: "Get more storage",
+        adBonusBtn: "Watch an ad for +10MB",
+        proBtn: (price) => price ? `PRO Unlimited (${price})` : "PRO Unlimited",
+        closeBtn: "Close",
+        proTitle: "👑 PRO Unlimited",
+        proDesc: "Pay once, use forever",
+        buyBtn: "Buy",
+        restorePurchaseBtn: "Restore purchase",
+        purchaseSuccess: "Thank you for your purchase! PRO Unlimited is now on.",
+        purchaseFail: "The payment could not be completed. Please try again later.",
+        purchaseRestored: "Purchase found. PRO Unlimited is now on.",
+        purchaseNotFound: "No purchase found.",
+        purchaseCheckFail: "Couldn't check your purchases. Please try again later.",
         backupEmptyAlert: "No entries to back up.",
         backupError: "Error creating backup file: ",
         restoreInvalid: "Invalid backup file.",
@@ -934,7 +1027,22 @@
         savingBtn: "容量確認・保存中...",
         emptyAlert: "タイトル、本文、または写真のいずれかを入力してください。",
         maxPhotoAlert: (remain) => `写真は最大10枚までです。（あと${remain}枚追加可能）`,
-        limitAlert: (limit) => `無料容量（${limit}MB）の上限に達しました。\n無制限に保存するにはPRO版へアップグレードしてください！`,
+        limitMsgWithAd: "無料容量がいっぱいです。購入するか広告を視聴すると容量を増やせます。",
+        limitMsg: "無料容量がいっぱいです。購入すると無制限で使えます。",
+        limitMsgUpdate: "Google Playでアプリを最新バージョンに更新すると、容量を増やせます。",
+        moreStorageTitle: "容量を増やす",
+        adBonusBtn: "広告を見て10MB増やす",
+        proBtn: (price) => price ? `PRO 無制限 (${price})` : "PRO 無制限",
+        closeBtn: "閉じる",
+        proTitle: "👑 PRO 無制限",
+        proDesc: "一度の購入でずっと使えます",
+        buyBtn: "購入する",
+        restorePurchaseBtn: "購入を復元",
+        purchaseSuccess: "ご購入ありがとうございます！PRO 無制限が有効になりました。",
+        purchaseFail: "決済を完了できませんでした。しばらくしてからもう一度お試しください。",
+        purchaseRestored: "購入履歴を確認しました。PRO 無制限が有効になりました。",
+        purchaseNotFound: "購入履歴が見つかりませんでした。",
+        purchaseCheckFail: "購入履歴を確認できませんでした。しばらくしてからもう一度お試しください。",
         backupEmptyAlert: "バックアップする記録がありません。",
         backupError: "バックアップファイルの作成中にエラーが発生しました: ",
         restoreInvalid: "無効なバックアップファイルです。",
@@ -972,7 +1080,22 @@
         savingBtn: "確認容量並儲存中...",
         emptyAlert: "請輸入標題、內容或至少一張照片。",
         maxPhotoAlert: (remain) => `最多允許 10 張照片。（還可新增：${remain} 張）`,
-        limitAlert: (limit) => `已達到免費儲存空間上限（${limit}MB）。\n升級至 PRO 版即可享受無限容量！`,
+        limitMsgWithAd: "免費空間已滿。付費或觀看廣告即可增加空間。",
+        limitMsg: "免費空間已滿。付費即可無限制使用。",
+        limitMsgUpdate: "在 Google Play 將應用程式更新至最新版本，即可增加空間。",
+        moreStorageTitle: "增加空間",
+        adBonusBtn: "觀看廣告增加 10MB",
+        proBtn: (price) => price ? `PRO 無限制 (${price})` : "PRO 無限制",
+        closeBtn: "關閉",
+        proTitle: "👑 PRO 無限制",
+        proDesc: "一次付費，永久使用",
+        buyBtn: "購買",
+        restorePurchaseBtn: "恢復購買",
+        purchaseSuccess: "感謝您的購買！PRO 無限制已開啟。",
+        purchaseFail: "無法完成付款，請稍後再試。",
+        purchaseRestored: "已確認購買記錄，PRO 無限制已開啟。",
+        purchaseNotFound: "找不到購買記錄。",
+        purchaseCheckFail: "無法確認購買記錄，請稍後再試。",
         backupEmptyAlert: "沒有可備份的記錄。",
         backupError: "建立備份檔案時發生錯誤: ",
         restoreInvalid: "無效的備份檔案。",
@@ -1010,7 +1133,22 @@
         savingBtn: "सहेजा जा रहा है...",
         emptyAlert: "कृपया शीर्षक, सामग्री या कम से कम एक फ़ोटो दर्ज करें।",
         maxPhotoAlert: (remain) => `अधिकतम 10 फ़ोटो की अनुमति है। (और जोड़ सकते हैं: ${remain})`,
-        limitAlert: (limit) => `आपने मुफ़्त स्टोरेज सीमा (${limit}MB) पूरी कर ली है।\nअसीमित स्टोरेज के लिए PRO में अपग्रेड करें!`,
+        limitMsgWithAd: "आपका मुफ़्त स्टोरेज भर गया है। भुगतान करके या विज्ञापन देखकर स्टोरेज बढ़ाएं।",
+        limitMsg: "आपका मुफ़्त स्टोरेज भर गया है। भुगतान करके असीमित उपयोग करें।",
+        limitMsgUpdate: "Google Play पर ऐप को नवीनतम संस्करण में अपडेट करके स्टोरेज बढ़ाएं।",
+        moreStorageTitle: "स्टोरेज बढ़ाएं",
+        adBonusBtn: "विज्ञापन देखकर 10MB पाएं",
+        proBtn: (price) => price ? `PRO असीमित (${price})` : "PRO असीमित",
+        closeBtn: "बंद करें",
+        proTitle: "👑 PRO असीमित",
+        proDesc: "एक बार भुगतान करें, हमेशा उपयोग करें",
+        buyBtn: "खरीदें",
+        restorePurchaseBtn: "खरीदारी पुनर्स्थापित करें",
+        purchaseSuccess: "खरीदने के लिए धन्यवाद! PRO असीमित चालू हो गया है।",
+        purchaseFail: "भुगतान पूरा नहीं हो सका। कृपया बाद में फिर से प्रयास करें।",
+        purchaseRestored: "खरीदारी मिल गई। PRO असीमित चालू हो गया है।",
+        purchaseNotFound: "कोई खरीदारी नहीं मिली।",
+        purchaseCheckFail: "खरीदारी की जांच नहीं हो सकी। कृपया बाद में फिर से प्रयास करें।",
         backupEmptyAlert: "बैकअप लेने के लिए कोई प्रविष्टि नहीं है।",
         backupError: "बैकअप फ़ाइल बनाने में त्रुटि: ",
         restoreInvalid: "अमान्य बैकअप फ़ाइल।",
@@ -1610,9 +1748,8 @@
       }
 
       const hasNewFiles = photoFiles.some(f => f !== null);
-      if (!isProUnlocked && currentTotalBytes >= FREE_LIMIT_BYTES && (!editingId || hasNewFiles)) {
-        const limitMB = (FREE_LIMIT_BYTES / (1024 * 1024)).toFixed(0);
-        alert(t.limitAlert(limitMB));
+      if (!isUnlimited() && currentTotalBytes >= getLimitBytes() && (!editingId || hasNewFiles)) {
+        window.openStorageDialog(true);
         return;
       }
 
@@ -1951,10 +2088,190 @@
     };
 
     // -------------------------------------------------------------
+    // 용량 늘리기 창 / PRO 구매
+    // (Google Play 결제: Digital Goods API + Payment Request API)
+    // -------------------------------------------------------------
+    const PRO_ITEM_ID = 'pro_unlimited';
+    const PLAY_BILLING_METHOD = 'https://play.google.com/billing';
+    let billingService = null; // 결제가 되는 환경(플레이 스토어 앱)에서만 채워짐
+    let proPriceText = '';
+
+    function unlockPro() {
+      isProUnlocked = true;
+      localStorage.setItem('diary_pro_unlocked', 'true');
+      calculateUsageAndUpdateUI();
+    }
+
+    window.addBonus = function() {
+      bonusBytes += BONUS_STEP_BYTES;
+      localStorage.setItem('diary_bonus_bytes', String(bonusBytes));
+      calculateUsageAndUpdateUI();
+    };
+
+    window.watchAdForBonus = function() {
+      window.closeDialogs();
+      // TODO: 광고 연결 (광고 시청이 끝나면 window.addBonus() 호출)
+    };
+
+    // isFull: 용량이 가득 차서 저장이 막혔을 때 true
+    window.openStorageDialog = function(isFull) {
+      const t = I18N[currentLang] || I18N.en;
+      // 결제 버튼도 광고 버튼도 없으면(결제 불가 + 광고 꺼짐) 앱 업데이트 안내
+      const fullMsg = AD_ENABLED ? t.limitMsgWithAd : (billingService ? t.limitMsg : t.limitMsgUpdate);
+      document.getElementById('storage-dialog-title').innerText = isFull ? fullMsg : t.moreStorageTitle;
+
+      // 현재 사용량 표시 (예: 무료 용량: 12.3 / 50 MB)
+      const usedMB = (currentTotalBytes / (1024 * 1024)).toFixed(1);
+      const limitMB = (getLimitBytes() / (1024 * 1024)).toFixed(0);
+      document.getElementById('storage-dialog-usage').innerText = t.freeBadge(usedMB, limitMB);
+
+      const adBtn = document.getElementById('btn-ad-bonus');
+      adBtn.innerText = t.adBonusBtn;
+      adBtn.style.display = AD_ENABLED ? '' : 'none';
+
+      const proBtn = document.getElementById('btn-open-pro');
+      proBtn.innerText = t.proBtn(proPriceText);
+      proBtn.style.display = billingService ? '' : 'none';
+
+      document.getElementById('btn-storage-close').innerText = t.closeBtn;
+      document.getElementById('storage-dialog').classList.add('active');
+    };
+
+    window.openProDialog = function() {
+      const t = I18N[currentLang] || I18N.en;
+      window.closeDialogs();
+      document.getElementById('pro-dialog-title').innerText = t.proTitle;
+      document.getElementById('pro-dialog-desc').innerText = t.proDesc;
+
+      const priceEl = document.getElementById('pro-dialog-price');
+      priceEl.innerText = proPriceText;
+      priceEl.style.display = proPriceText ? '' : 'none';
+
+      document.getElementById('btn-buy-pro').innerText = t.buyBtn;
+      document.getElementById('btn-restore-pro').innerText = t.restorePurchaseBtn;
+      document.getElementById('btn-pro-close').innerText = t.closeBtn;
+      document.getElementById('pro-dialog').classList.add('active');
+    };
+
+    window.closeDialogs = function() {
+      document.querySelectorAll('.choice-overlay.active').forEach(el => el.classList.remove('active'));
+    };
+    // 휴대폰 뒤로가기로 화면이 바뀌면 열린 창도 닫기
+    window.addEventListener('popstate', () => window.closeDialogs());
+
+    // 상단 용량 배지를 누르면 '용량 늘리기' 창 열기
+    window.addEventListener('DOMContentLoaded', () => {
+      const badge = document.getElementById('storage-usage-badge');
+      if (!badge) return;
+      badge.style.cursor = 'pointer';
+      badge.addEventListener('click', () => {
+        if (isUnlimited()) return; // 이미 무제한이면 열 필요 없음
+        window.openStorageDialog(false);
+      });
+    });
+
+    function formatPrice(price) {
+      if (!price) return '';
+      try {
+        return new Intl.NumberFormat(navigator.language, { style: 'currency', currency: price.currency }).format(Number(price.value));
+      } catch (err) {
+        return `${price.value} ${price.currency}`;
+      }
+    }
+
+    async function hasProPurchase() {
+      const purchases = await billingService.listPurchases();
+      return purchases.some(p => p.itemId === PRO_ITEM_ID);
+    }
+
+    // 앱을 켤 때: 결제 가능 여부 확인 → 가격 받아오기 → 구매 내역으로 PRO 복원
+    async function initBilling() {
+      if (!('getDigitalGoodsService' in window)) return; // 일반 브라우저: 결제 기능 없음
+      let service = null;
+      try {
+        service = await window.getDigitalGoodsService(PLAY_BILLING_METHOD);
+      } catch (err) {
+        return;
+      }
+      if (!service) return;
+      billingService = service;
+
+      try {
+        const details = await service.getDetails([PRO_ITEM_ID]);
+        if (details && details[0]) proPriceText = formatPrice(details[0].price);
+      } catch (err) {
+        console.warn('PRO 가격 조회 실패:', err);
+      }
+
+      try {
+        if (await hasProPurchase()) unlockPro();
+      } catch (err) {
+        console.warn('구매 내역 조회 실패 (기존 값 유지):', err); // 실패하면 기존 값 그대로
+      }
+    }
+
+    window.buyPro = async function() {
+      const t = I18N[currentLang] || I18N.en;
+      if (!billingService) return;
+
+      let response;
+      try {
+        const request = new PaymentRequest(
+          [{ supportedMethods: PLAY_BILLING_METHOD, data: { sku: PRO_ITEM_ID } }],
+          // 실제 금액은 구글 플레이 결제창이 표시하므로 여기 값은 형식상 필요한 자리 표시용
+          { total: { label: 'Total', amount: { currency: 'USD', value: '0' } } }
+        );
+        response = await request.show();
+      } catch (err) {
+        if (!err || err.name !== 'AbortError') alert(t.purchaseFail); // 사용자가 취소한 경우는 안내 없음
+        return;
+      }
+
+      try {
+        const token = response.details.purchaseToken;
+        // 구매 확인 처리. 최신 버전 API에는 이 함수가 없고 자동으로 처리되므로, 있을 때만 호출
+        if (typeof billingService.acknowledge === 'function') {
+          await billingService.acknowledge(token, 'onetime');
+        }
+        await response.complete('success');
+        unlockPro();
+        window.closeDialogs();
+        alert(t.purchaseSuccess);
+      } catch (err) {
+        console.error('구매 확인 처리 실패:', err);
+        try { await response.complete('fail'); } catch (e) {}
+        alert(t.purchaseFail);
+      }
+    };
+
+    window.restorePro = async function() {
+      const t = I18N[currentLang] || I18N.en;
+      if (!billingService) return;
+      try {
+        if (await hasProPurchase()) {
+          unlockPro();
+          window.closeDialogs();
+          alert(t.purchaseRestored);
+        } else {
+          alert(t.purchaseNotFound);
+        }
+      } catch (err) {
+        alert(t.purchaseCheckFail);
+      }
+    };
+
+    // -------------------------------------------------------------
     // 초기 실행 및 서비스 워커 등록
     // -------------------------------------------------------------
     window.addEventListener('DOMContentLoaded', () => {
       fetchEntries();
+      if (navigator.storage && navigator.storage.estimate) {
+        navigator.storage.estimate().then(est => {
+          storageQuota = est.quota || 0;
+          calculateUsageAndUpdateUI();
+        }).catch(() => {});
+      }
+      initBilling();
       if (navigator.storage && navigator.storage.persist) {
         navigator.storage.persist().then(granted => {
           console.log('영구 저장소 보호 활성화 여부:', granted);
