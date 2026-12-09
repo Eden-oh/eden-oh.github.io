@@ -1,4 +1,4 @@
-const CACHE_NAME = 'diary-off-auto-v6';
+const CACHE_NAME = 'diary-off-auto-v7';
 const ASSETS = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
