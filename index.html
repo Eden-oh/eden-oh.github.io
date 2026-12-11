@@ -937,7 +937,7 @@
         purchaseRestored: "구매 내역을 확인했어요. PRO 무제한이 켜졌어요.",
         purchaseNotFound: "구매 내역을 찾지 못했어요.",
         purchaseCheckFail: "구매 내역을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
-        ackUnavailable: "확인 처리를 할 수 없어요.",
+        ackUnavailable: "결제는 완료됐어요. 지금 확인 중이니 인터넷에 연결한 뒤 앱을 다시 열면 자동으로 적용돼요.",
         backupEmptyAlert: "백업할 기록이 없습니다.",
         backupError: "백업 파일 생성 중 오류가 발생했습니다: ",
         restoreInvalid: "올바른 백업 파일이 아닙니다.",
@@ -991,7 +991,7 @@
         purchaseRestored: "Purchase found. PRO Unlimited is now on.",
         purchaseNotFound: "No purchase found.",
         purchaseCheckFail: "Couldn't check your purchases. Please try again later.",
-        ackUnavailable: "Unable to confirm the purchase.",
+        ackUnavailable: "Your payment is complete. We're still confirming it. Connect to the internet and reopen the app, and it will be applied automatically.",
         backupEmptyAlert: "No entries to back up.",
         backupError: "Error creating backup file: ",
         restoreInvalid: "Invalid backup file.",
@@ -1045,7 +1045,7 @@
         purchaseRestored: "購入履歴を確認しました。PRO 無制限が有効になりました。",
         purchaseNotFound: "購入履歴が見つかりませんでした。",
         purchaseCheckFail: "購入履歴を確認できませんでした。しばらくしてからもう一度お試しください。",
-        ackUnavailable: "購入の確認処理ができません。",
+        ackUnavailable: "お支払いは完了しました。現在確認中です。インターネットに接続してアプリを開き直すと、自動的に適用されます。",
         backupEmptyAlert: "バックアップする記録がありません。",
         backupError: "バックアップファイルの作成中にエラーが発生しました: ",
         restoreInvalid: "無効なバックアップファイルです。",
@@ -1099,7 +1099,7 @@
         purchaseRestored: "已確認購買記錄，PRO 無限制已開啟。",
         purchaseNotFound: "找不到購買記錄。",
         purchaseCheckFail: "無法確認購買記錄，請稍後再試。",
-        ackUnavailable: "無法完成購買確認。",
+        ackUnavailable: "付款已完成，目前正在確認中。連上網路後重新開啟應用程式，就會自動套用。",
         backupEmptyAlert: "沒有可備份的記錄。",
         backupError: "建立備份檔案時發生錯誤: ",
         restoreInvalid: "無效的備份檔案。",
@@ -1153,7 +1153,7 @@
         purchaseRestored: "खरीदारी मिल गई। PRO असीमित चालू हो गया है।",
         purchaseNotFound: "कोई खरीदारी नहीं मिली।",
         purchaseCheckFail: "खरीदारी की जांच नहीं हो सकी। कृपया बाद में फिर से प्रयास करें।",
-        ackUnavailable: "खरीदारी की पुष्टि नहीं की जा सकी।",
+        ackUnavailable: "आपका भुगतान पूरा हो गया है। अभी पुष्टि हो रही है — इंटरनेट से जुड़कर ऐप फिर से खोलें, यह अपने आप लागू हो जाएगा।",
         backupEmptyAlert: "बैकअप लेने के लिए कोई प्रविष्टि नहीं है।",
         backupError: "बैकअप फ़ाइल बनाने में त्रुटि: ",
         restoreInvalid: "अमान्य बैकअप फ़ाइल।",
@@ -2184,45 +2184,35 @@
       }
     }
 
-    // 구매 확인 처리(acknowledge). 결과: { status: 'ok' | 'fail' | 'none', error }
-    async function acknowledgePurchase(token) {
-      if (typeof billingService.acknowledge !== 'function') return { status: 'none' };
+    // 서버(Cloudflare Worker)에 구매 확인(acknowledge) 요청.
+    // 응답이 { ok: true }일 때만 true, 그 외(ok:false, 네트워크 오류, 오프라인) 전부 false. 예외는 던지지 않음
+    const ACK_SERVER_URL = 'https://shiny-unit-dc57.eden-oh-bz.workers.dev';
+    async function ackOnServer(purchaseToken) {
+      if (!purchaseToken) return false;
       try {
-        await billingService.acknowledge(token, 'onetime');
-        return { status: 'ok' };
+        const res = await fetch(ACK_SERVER_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ purchaseToken: purchaseToken, productId: PRO_ITEM_ID })
+        });
+        const data = await res.json();
+        return !!(data && data.ok === true);
       } catch (err) {
-        return { status: 'fail', error: err };
+        console.warn('서버 구매 확인 실패:', err);
+        return false;
       }
     }
 
-    // 구매 내역에서 PRO 구매를 찾고, 찾은 구매마다 확인 처리 시도
-    // (이미 확인된 구매라서 나는 오류는 무시. listPurchases 자체가 실패하면 오류를 그대로 던짐)
+    // 구매 내역에서 PRO 구매를 찾고, 찾은 구매마다 서버 확인 요청
+    // (listPurchases 자체가 실패하면 오류를 그대로 던짐)
     async function findAndAcknowledgeProPurchases() {
       const purchases = await billingService.listPurchases();
       const proPurchases = purchases.filter(p => p.itemId === PRO_ITEM_ID);
-      const results = [];
+      let acked = false;
       for (const p of proPurchases) {
-        results.push(await acknowledgePurchase(p.purchaseToken));
+        if (await ackOnServer(p.purchaseToken)) acked = true;
       }
-      return { found: proPurchases.length > 0, results };
-    }
-
-    // [임시] 확인 처리 결과를 화면에 잠깐 표시 (테스트가 끝나면 이 함수와 [임시] 호출부 삭제)
-    function showAckDebug(result) {
-      const text = result.status === 'ok' ? '확인 처리: 성공'
-        : result.status === 'none' ? '확인 처리: 함수 없음'
-        : `확인 처리: 실패(${(result.error && result.error.message) || result.error})`;
-      let el = document.getElementById('ack-debug-toast');
-      if (!el) {
-        el = document.createElement('div');
-        el.id = 'ack-debug-toast';
-        el.style.cssText = 'position:fixed; left:50%; bottom:80px; transform:translateX(-50%); background:rgba(17,24,39,0.85); color:#fff; padding:8px 14px; border-radius:16px; font-size:12px; z-index:10001; max-width:90vw; text-align:center;';
-        document.body.appendChild(el);
-      }
-      el.innerText = text;
-      el.style.display = '';
-      clearTimeout(el.hideTimer);
-      el.hideTimer = setTimeout(() => { el.style.display = 'none'; }, 5000);
+      return { found: proPurchases.length > 0, acked };
     }
 
     // 앱을 켤 때: 결제 가능 여부 확인 → 가격 받아오기 → 구매 내역으로 PRO 복원
@@ -2245,9 +2235,8 @@
       }
 
       try {
-        const { found, results } = await findAndAcknowledgeProPurchases();
-        results.forEach(showAckDebug); // [임시]
-        if (found) unlockPro(); // 확인 처리 결과와 상관없이 구매가 있으면 PRO
+        const { acked } = await findAndAcknowledgeProPurchases();
+        if (acked) unlockPro(); // 서버 확인된 구매가 있을 때만 켬. 실패해도 기존 PRO 값은 그대로
       } catch (err) {
         console.warn('구매 내역 조회 실패 (기존 값 유지):', err); // 실패하면 기존 값 그대로
       }
@@ -2271,17 +2260,15 @@
       }
 
       try {
-        const token = response.details.purchaseToken;
-        const ack = await acknowledgePurchase(token);
-        showAckDebug(ack); // [임시]
-        if (ack.status === 'none') {
-          // 확인 처리 함수가 없으면 PRO를 켜지 않음
-          try { await response.complete('fail'); } catch (e) {}
+        const token = response.details.purchaseToken || response.details.token;
+        const acked = await ackOnServer(token);
+        // 결제 자체는 끝났으므로 결제창은 성공으로 닫음
+        try { await response.complete('success'); } catch (e) {}
+        if (!acked) {
+          // 서버 확인 실패: PRO는 켜지 않고, 다음 실행 때 자동 적용된다고 안내
           alert(t.ackUnavailable);
           return;
         }
-        if (ack.status === 'fail') throw ack.error;
-        await response.complete('success');
         unlockPro();
         window.closeDialogs();
         alert(t.purchaseSuccess);
@@ -2296,11 +2283,13 @@
       const t = I18N[currentLang] || I18N.en;
       if (!billingService) return;
       try {
-        const { found } = await findAndAcknowledgeProPurchases();
-        if (found) {
+        const { found, acked } = await findAndAcknowledgeProPurchases();
+        if (acked) {
           unlockPro();
           window.closeDialogs();
           alert(t.purchaseRestored);
+        } else if (found) {
+          alert(t.ackUnavailable); // 구매 기록은 있지만 서버 확인 실패
         } else {
           alert(t.purchaseNotFound);
         }
