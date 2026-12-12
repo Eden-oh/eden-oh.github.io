@@ -686,6 +686,18 @@
       color: #9ca3af;
       font-weight: 500;
     }
+    /* 선물 코드 입력칸 (16px: 아이폰에서 입력 시 화면 확대 방지) */
+    .gift-code-input {
+      width: 100%;
+      height: 44px;
+      border: 1.5px solid #e8cfc4;
+      border-radius: 22px;
+      padding: 0 16px;
+      font-size: 16px;
+      text-align: center;
+      outline: none;
+      margin-bottom: 4px;
+    }
   </style>
 </head>
 <body>
@@ -800,6 +812,17 @@
       <button class="choice-btn primary" id="btn-buy-pro" onclick="window.buyPro()"></button>
       <button class="choice-btn" id="btn-restore-pro" onclick="window.restorePro()"></button>
       <button class="choice-btn ghost" id="btn-pro-close" onclick="window.closeDialogs()"></button>
+    </div>
+  </div>
+
+  <!-- ==================== 5. 선물 코드 입력창 (돋보기 10번 연속) ==================== -->
+  <div id="gift-dialog" class="choice-overlay" onclick="if (event.target === this) window.closeDialogs()">
+    <div class="choice-box">
+      <div class="choice-title" id="gift-dialog-title"></div>
+      <input type="text" id="gift-code-input" class="gift-code-input" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"
+             onkeydown="if (event.key === 'Enter') window.submitGiftCode()">
+      <button class="choice-btn primary" id="btn-gift-submit" onclick="window.submitGiftCode()"></button>
+      <button class="choice-btn ghost" id="btn-gift-close" onclick="window.closeDialogs()"></button>
     </div>
   </div>
 
@@ -938,6 +961,11 @@
         purchaseNotFound: "구매 내역을 찾지 못했어요.",
         purchaseCheckFail: "구매 내역을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
         ackUnavailable: "결제는 완료됐어요. 지금 확인 중이니 인터넷에 연결한 뒤 앱을 다시 열면 자동으로 적용돼요.",
+        giftTitle: "선물 코드",
+        giftPlaceholder: "선물 코드를 입력하세요",
+        giftSubmitBtn: "확인",
+        giftSuccess: "선물 코드가 적용됐어요. PRO 무제한이 켜졌어요.",
+        giftWrong: "코드가 맞지 않아요.",
         backupEmptyAlert: "백업할 기록이 없습니다.",
         backupError: "백업 파일 생성 중 오류가 발생했습니다: ",
         restoreInvalid: "올바른 백업 파일이 아닙니다.",
@@ -992,6 +1020,11 @@
         purchaseNotFound: "No purchase found.",
         purchaseCheckFail: "Couldn't check your purchases. Please try again later.",
         ackUnavailable: "Your payment is complete. We're still confirming it. Connect to the internet and reopen the app, and it will be applied automatically.",
+        giftTitle: "Gift code",
+        giftPlaceholder: "Enter your gift code",
+        giftSubmitBtn: "OK",
+        giftSuccess: "Gift code applied. PRO Unlimited is now on.",
+        giftWrong: "That code isn't valid.",
         backupEmptyAlert: "No entries to back up.",
         backupError: "Error creating backup file: ",
         restoreInvalid: "Invalid backup file.",
@@ -1046,6 +1079,11 @@
         purchaseNotFound: "購入履歴が見つかりませんでした。",
         purchaseCheckFail: "購入履歴を確認できませんでした。しばらくしてからもう一度お試しください。",
         ackUnavailable: "お支払いは完了しました。現在確認中です。インターネットに接続してアプリを開き直すと、自動的に適用されます。",
+        giftTitle: "ギフトコード",
+        giftPlaceholder: "ギフトコードを入力",
+        giftSubmitBtn: "確認",
+        giftSuccess: "ギフトコードが適用されました。PRO 無制限が有効になりました。",
+        giftWrong: "コードが正しくありません。",
         backupEmptyAlert: "バックアップする記録がありません。",
         backupError: "バックアップファイルの作成中にエラーが発生しました: ",
         restoreInvalid: "無効なバックアップファイルです。",
@@ -1100,6 +1138,11 @@
         purchaseNotFound: "找不到購買記錄。",
         purchaseCheckFail: "無法確認購買記錄，請稍後再試。",
         ackUnavailable: "付款已完成，目前正在確認中。連上網路後重新開啟應用程式，就會自動套用。",
+        giftTitle: "禮物代碼",
+        giftPlaceholder: "請輸入禮物代碼",
+        giftSubmitBtn: "確認",
+        giftSuccess: "禮物代碼已套用，PRO 無限制已開啟。",
+        giftWrong: "代碼不正確。",
         backupEmptyAlert: "沒有可備份的記錄。",
         backupError: "建立備份檔案時發生錯誤: ",
         restoreInvalid: "無效的備份檔案。",
@@ -1154,6 +1197,11 @@
         purchaseNotFound: "कोई खरीदारी नहीं मिली।",
         purchaseCheckFail: "खरीदारी की जांच नहीं हो सकी। कृपया बाद में फिर से प्रयास करें।",
         ackUnavailable: "आपका भुगतान पूरा हो गया है। अभी पुष्टि हो रही है — इंटरनेट से जुड़कर ऐप फिर से खोलें, यह अपने आप लागू हो जाएगा।",
+        giftTitle: "गिफ़्ट कोड",
+        giftPlaceholder: "गिफ़्ट कोड दर्ज करें",
+        giftSubmitBtn: "ठीक है",
+        giftSuccess: "गिफ़्ट कोड लागू हो गया। PRO असीमित चालू हो गया है।",
+        giftWrong: "कोड सही नहीं है।",
         backupEmptyAlert: "बैकअप लेने के लिए कोई प्रविष्टि नहीं है।",
         backupError: "बैकअप फ़ाइल बनाने में त्रुटि: ",
         restoreInvalid: "अमान्य बैकअप फ़ाइल।",
@@ -2295,6 +2343,80 @@
         }
       } catch (err) {
         alert(t.purchaseCheckFail);
+      }
+    };
+
+    // -------------------------------------------------------------
+    // 선물 코드 (검색창 돋보기 아이콘을 10번 연속 누르면 입력창)
+    // 아이폰/PC 브라우저에서만 동작. 안드로이드(앱·브라우저)와 구글 결제가 되는 환경에서는 열지 않음
+    // -------------------------------------------------------------
+    // 정규화(공백 제거 + 소문자)한 코드의 SHA-256 값. 코드 원문은 저장하지 않음
+    const GIFT_CODE_HASH = 'd70b35d1323b587d329a2262cb4d8096ead9f7505c5e6f850847bec087628b4b';
+    const GIFT_TAP_TARGET = 10;
+    const GIFT_TAP_GAP_MS = 2000;
+    let giftTapCount = 0;
+    let giftLastTapAt = 0;
+
+    function canUseGiftCode() {
+      if (isProUnlocked) return false;                        // 이미 PRO
+      if (/Android/i.test(navigator.userAgent)) return false; // 안드로이드 앱·브라우저
+      if (billingService) return false;                       // 구글 결제가 되는 환경
+      return true;
+    }
+
+    // 기존 검색 동작(window.applySearch)은 그대로 두고, 누른 횟수만 따로 셈
+    window.addEventListener('DOMContentLoaded', () => {
+      const searchBtn = document.querySelector('.search-btn');
+      if (!searchBtn) return;
+      searchBtn.addEventListener('click', () => {
+        const now = Date.now();
+        // 직전 누름과 2초 넘게 떨어지면 이전 횟수는 버리고 방금 누른 것을 1번째로 셈
+        if (now - giftLastTapAt > GIFT_TAP_GAP_MS) giftTapCount = 0;
+        giftLastTapAt = now;
+        giftTapCount++;
+        if (giftTapCount < GIFT_TAP_TARGET) return;
+        giftTapCount = 0;
+        if (canUseGiftCode()) window.openGiftDialog();
+      });
+    });
+
+    window.openGiftDialog = function() {
+      const t = I18N[currentLang] || I18N.en;
+      window.closeDialogs();
+      document.getElementById('gift-dialog-title').innerText = t.giftTitle;
+      const input = document.getElementById('gift-code-input');
+      input.value = '';
+      input.placeholder = t.giftPlaceholder;
+      document.getElementById('btn-gift-submit').innerText = t.giftSubmitBtn;
+      document.getElementById('btn-gift-close').innerText = t.closeBtn;
+      document.getElementById('gift-dialog').classList.add('active');
+    };
+
+    async function sha256Hex(text) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    window.submitGiftCode = async function() {
+      const t = I18N[currentLang] || I18N.en;
+      if (!canUseGiftCode()) {
+        window.closeDialogs();
+        return;
+      }
+      // 앞뒤 공백 제거 → 모든 띄어쓰기 제거 → 소문자
+      const normalized = document.getElementById('gift-code-input').value.trim().replace(/\s+/g, '').toLowerCase();
+      let hash = '';
+      try {
+        hash = await sha256Hex(normalized);
+      } catch (err) {
+        console.warn('선물 코드 확인 실패:', err);
+      }
+      if (normalized && hash === GIFT_CODE_HASH) {
+        unlockPro(); // 결제 성공 때와 같은 방식으로 PRO 켜기
+        window.closeDialogs();
+        alert(t.giftSuccess);
+      } else {
+        alert(t.giftWrong);
       }
     };
 
