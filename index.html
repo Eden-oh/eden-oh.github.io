@@ -2200,6 +2200,7 @@
 
       document.getElementById('btn-storage-close').innerText = t.closeBtn;
       document.getElementById('storage-dialog').classList.add('active');
+      loadProPrice(1); // 아직 가격이 없으면 한 번 더 조회
     };
 
     window.openProDialog = function() {
@@ -2216,6 +2217,7 @@
       document.getElementById('btn-restore-pro').innerText = t.restorePurchaseBtn;
       document.getElementById('btn-pro-close').innerText = t.closeBtn;
       document.getElementById('pro-dialog').classList.add('active');
+      loadProPrice(1); // 아직 가격이 없으면 한 번 더 조회
     };
 
     window.closeDialogs = function() {
@@ -2275,6 +2277,34 @@
       return { found: proPurchases.length > 0, acked };
     }
 
+    // PRO 가격 받아오기. 오류가 나면 1.5초 간격으로 최대 maxTries번 시도하고, 받으면 버튼 문구에 바로 반영
+    let priceLoading = false;
+    async function loadProPrice(maxTries) {
+      if (!billingService || proPriceText || priceLoading) return; // 결제 불가 / 이미 받음 / 조회 중
+      priceLoading = true;
+      for (let i = 1; i <= maxTries; i++) {
+        try {
+          const details = await billingService.getDetails([PRO_ITEM_ID]);
+          if (details && details[0]) proPriceText = formatPrice(details[0].price);
+          priceCheckResult = proPriceText ? '가격: ' + proPriceText + ' (' + i + '번째)' : '가격 조회: 빈 목록 (' + JSON.stringify(details) + ')'; // [테스트 모드] 원인 확인용
+          break; // 빈 목록은 다시 해도 같으므로 재시도 안 함
+        } catch (err) {
+          console.warn('PRO 가격 조회 실패:', err);
+          priceCheckResult = '가격 조회 오류(' + i + '번째): ' + (err && (err.name + ' ' + err.message)); // [테스트 모드] 원인 확인용
+          if (i < maxTries) await new Promise(resolve => setTimeout(resolve, 1500));
+        }
+      }
+      priceLoading = false;
+      if (!proPriceText) return;
+      // 창이 열려 있어도 바로 보이도록 버튼 문구 갱신
+      const t = I18N[currentLang] || I18N.en;
+      document.getElementById('btn-open-pro').innerText = t.proBtn(proPriceText);
+      document.getElementById('btn-buy-pro').innerText = `${t.buyBtn} ${proPriceText}`;
+      const priceEl = document.getElementById('pro-dialog-price');
+      priceEl.innerText = proPriceText;
+      priceEl.style.display = '';
+    }
+
     // 앱을 켤 때: 결제 가능 여부 확인 → 가격 받아오기 → 구매 내역으로 PRO 복원
     async function initBilling() {
       if (!('getDigitalGoodsService' in window)) return; // 일반 브라우저: 결제 기능 없음
@@ -2287,14 +2317,7 @@
       if (!service) return;
       billingService = service;
 
-      try {
-        const details = await service.getDetails([PRO_ITEM_ID]);
-        if (details && details[0]) proPriceText = formatPrice(details[0].price);
-        priceCheckResult = proPriceText ? '가격: ' + proPriceText : '가격 조회: 빈 목록 (' + JSON.stringify(details) + ')'; // [테스트 모드] 원인 확인용
-      } catch (err) {
-        console.warn('PRO 가격 조회 실패:', err);
-        priceCheckResult = '가격 조회 오류: ' + (err && (err.name + ' ' + err.message)); // [테스트 모드] 원인 확인용
-      }
+      await loadProPrice(3); // 앱 시작 직후엔 실패할 수 있어 최대 3번 시도
 
       try {
         const { acked } = await findAndAcknowledgeProPurchases();
