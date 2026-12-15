@@ -860,6 +860,9 @@
 
     // PRO이거나, 한도가 기기 저장 한계(quota) 이상이면 무제한으로 취급
     function isUnlimited() {
+      // [테스트 모드] 시작 - 테스트 모드면 PRO여도 무료처럼 보이게 (저장된 값은 안 바꿈)
+      if (sessionStorage.getItem('test_free_mode') === 'true') return false;
+      // [테스트 모드] 끝
       return isProUnlocked || (storageQuota > 0 && getLimitBytes() >= storageQuota);
     }
 
@@ -2388,6 +2391,28 @@
         if (canUseGiftCode()) window.openGiftDialog();
       });
     });
+
+    // [테스트 모드] 시작 - 개발자 테스트용. 지울 때는 이 블록과 isUnlimited() 안의 [테스트 모드] 줄을 삭제
+    // 새 안드로이드 앱 안에서 돋보기를 5번 연속 누르면, 이번 실행 동안만 PRO가 꺼진 것처럼 보임
+    let testTapCount = 0;
+    let testLastTapAt = 0;
+    window.addEventListener('DOMContentLoaded', () => {
+      const searchBtn = document.querySelector('.search-btn');
+      if (!searchBtn || !IN_AD_APP) return; // 새 앱 안에서만 (아이폰/PC의 선물 코드와 겹치지 않게)
+      searchBtn.addEventListener('click', () => {
+        const now = Date.now();
+        if (now - testLastTapAt > 2000) testTapCount = 0;
+        testLastTapAt = now;
+        testTapCount++;
+        if (testTapCount < 5) return;
+        testTapCount = 0;
+        if (sessionStorage.getItem('test_free_mode') === 'true') return; // 이미 켜짐
+        sessionStorage.setItem('test_free_mode', 'true');
+        calculateUsageAndUpdateUI();
+        alert('테스트 모드 켜짐');
+      });
+    });
+    // [테스트 모드] 끝
 
     window.openGiftDialog = function() {
       const t = I18N[currentLang] || I18N.en;
