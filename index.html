@@ -828,7 +828,15 @@
 
   <script>
     // 광고 스위치: 광고를 연결하기 전까지 false (false면 '광고 보고 10MB 늘리기' 버튼 숨김)
-    const AD_ENABLED = false;
+    const AD_ENABLED = true;
+
+    // 광고 기능이 있는 새 안드로이드 앱은 주소에 ad_app=1(시작할 때) 또는 reward=1(광고 보상 후)을 달고 들어옴.
+    // 브라우저와 구버전 앱에서는 버튼이 안 보이도록, 이 표시를 이 화면(탭)에만 기억 (sessionStorage)
+    const urlParams = new URLSearchParams(location.search);
+    if (urlParams.get('ad_app') === '1' || urlParams.get('reward') === '1') {
+      sessionStorage.setItem('in_ad_app', 'true');
+    }
+    const IN_AD_APP = sessionStorage.getItem('in_ad_app') === 'true';
 
     // -------------------------------------------------------------
     // 오프라인 로컬 데이터베이스 (IndexedDB) 설정
@@ -2163,14 +2171,15 @@
 
     window.watchAdForBonus = function() {
       window.closeDialogs();
-      // TODO: 광고 연결 (광고 시청이 끝나면 window.addBonus() 호출)
+      // 앱의 광고 화면 열기. 끝까지 보면 앱이 ?reward=1 주소로 다시 열어줌 → 아래 시작 코드에서 addBonus()
+      location.href = 'intent://reward#Intent;scheme=photoapp;package=io.github.eden_oh.twa;end';
     };
 
     // isFull: 용량이 가득 차서 저장이 막혔을 때 true
     window.openStorageDialog = function(isFull) {
       const t = I18N[currentLang] || I18N.en;
       // 결제 버튼도 광고 버튼도 없으면(결제 불가 + 광고 꺼짐) 앱 업데이트 안내
-      const fullMsg = AD_ENABLED ? t.limitMsgWithAd : (billingService ? t.limitMsg : t.limitMsgUpdate);
+      const fullMsg = (AD_ENABLED && IN_AD_APP) ? t.limitMsgWithAd : (billingService ? t.limitMsg : t.limitMsgUpdate);
       document.getElementById('storage-dialog-title').innerText = isFull ? fullMsg : t.moreStorageTitle;
 
       // 현재 사용량 표시 (예: 무료 용량: 12.3 / 50 MB)
@@ -2180,7 +2189,7 @@
 
       const adBtn = document.getElementById('btn-ad-bonus');
       adBtn.innerText = t.adBonusBtn;
-      adBtn.style.display = AD_ENABLED ? '' : 'none';
+      adBtn.style.display = (AD_ENABLED && IN_AD_APP) ? '' : 'none';
 
       const proBtn = document.getElementById('btn-open-pro');
       proBtn.innerText = t.proBtn(proPriceText);
@@ -2424,6 +2433,13 @@
     // 초기 실행 및 서비스 워커 등록
     // -------------------------------------------------------------
     window.addEventListener('DOMContentLoaded', () => {
+      // 광고를 끝까지 보고 돌아왔으면(?reward=1): 주소에서 먼저 지운 뒤 보너스 1번 (새로고침해도 또 받지 않게)
+      if (urlParams.get('reward') === '1') {
+        const cleanUrl = new URL(location.href);
+        cleanUrl.searchParams.delete('reward');
+        history.replaceState(null, '', cleanUrl);
+        window.addBonus();
+      }
       fetchEntries();
       if (navigator.storage && navigator.storage.estimate) {
         navigator.storage.estimate().then(est => {
