@@ -960,7 +960,7 @@
         limitMsgUpdate: "구글 플레이에서 앱을 최신 버전으로 업데이트하면 용량을 늘릴 수 있어요.",
         moreStorageTitle: "용량 늘리기",
         adBonusBtn: "광고 보고 10MB 늘리기",
-        proBtn: (price) => price ? `PRO 무제한 (${price})` : "PRO 무제한",
+        proBtn: (price) => price ? `PRO 무제한 ${price}` : "PRO 무제한",
         closeBtn: "닫기",
         proTitle: "👑 PRO 무제한",
         proDesc: "한 번 결제로 영구 사용",
@@ -1019,7 +1019,7 @@
         limitMsgUpdate: "Update the app to the latest version on Google Play to get more storage.",
         moreStorageTitle: "Get more storage",
         adBonusBtn: "Watch an ad for +10MB",
-        proBtn: (price) => price ? `PRO Unlimited (${price})` : "PRO Unlimited",
+        proBtn: (price) => price ? `PRO Unlimited ${price}` : "PRO Unlimited",
         closeBtn: "Close",
         proTitle: "👑 PRO Unlimited",
         proDesc: "Pay once, use forever",
@@ -1078,7 +1078,7 @@
         limitMsgUpdate: "Google Playでアプリを最新バージョンに更新すると、容量を増やせます。",
         moreStorageTitle: "容量を増やす",
         adBonusBtn: "広告を見て10MB増やす",
-        proBtn: (price) => price ? `PRO 無制限 (${price})` : "PRO 無制限",
+        proBtn: (price) => price ? `PRO 無制限 ${price}` : "PRO 無制限",
         closeBtn: "閉じる",
         proTitle: "👑 PRO 無制限",
         proDesc: "一度の購入でずっと使えます",
@@ -1137,7 +1137,7 @@
         limitMsgUpdate: "在 Google Play 將應用程式更新至最新版本，即可增加空間。",
         moreStorageTitle: "增加空間",
         adBonusBtn: "觀看廣告增加 10MB",
-        proBtn: (price) => price ? `PRO 無限制 (${price})` : "PRO 無限制",
+        proBtn: (price) => price ? `PRO 無限制 ${price}` : "PRO 無限制",
         closeBtn: "關閉",
         proTitle: "👑 PRO 無限制",
         proDesc: "一次付費，永久使用",
@@ -1196,7 +1196,7 @@
         limitMsgUpdate: "Google Play पर ऐप को नवीनतम संस्करण में अपडेट करके स्टोरेज बढ़ाएं।",
         moreStorageTitle: "स्टोरेज बढ़ाएं",
         adBonusBtn: "विज्ञापन देखकर 10MB पाएं",
-        proBtn: (price) => price ? `PRO असीमित (${price})` : "PRO असीमित",
+        proBtn: (price) => price ? `PRO असीमित ${price}` : "PRO असीमित",
         closeBtn: "बंद करें",
         proTitle: "👑 PRO असीमित",
         proDesc: "एक बार भुगतान करें, हमेशा उपयोग करें",
@@ -2212,7 +2212,7 @@
       priceEl.innerText = proPriceText;
       priceEl.style.display = proPriceText ? '' : 'none';
 
-      document.getElementById('btn-buy-pro').innerText = t.buyBtn;
+      document.getElementById('btn-buy-pro').innerText = proPriceText ? `${t.buyBtn} ${proPriceText}` : t.buyBtn;
       document.getElementById('btn-restore-pro').innerText = t.restorePurchaseBtn;
       document.getElementById('btn-pro-close').innerText = t.closeBtn;
       document.getElementById('pro-dialog').classList.add('active');
@@ -2290,8 +2290,10 @@
       try {
         const details = await service.getDetails([PRO_ITEM_ID]);
         if (details && details[0]) proPriceText = formatPrice(details[0].price);
+        priceCheckResult = proPriceText ? '가격: ' + proPriceText : '가격 조회: 빈 목록 (' + JSON.stringify(details) + ')'; // [테스트 모드] 원인 확인용
       } catch (err) {
         console.warn('PRO 가격 조회 실패:', err);
+        priceCheckResult = '가격 조회 오류: ' + (err && (err.name + ' ' + err.message)); // [테스트 모드] 원인 확인용
       }
 
       try {
@@ -2396,6 +2398,7 @@
     // 새 안드로이드 앱 안에서 돋보기를 5번 연속 누르면, 이번 실행 동안만 PRO가 꺼진 것처럼 보임
     let testTapCount = 0;
     let testLastTapAt = 0;
+    let priceCheckResult = '가격 조회: 결과 없음 (응답 대기 중이거나 결제 불가 환경)'; // 가격 조회 결과 (initBilling에서 채움)
     window.addEventListener('DOMContentLoaded', () => {
       const searchBtn = document.querySelector('.search-btn');
       if (!searchBtn || !IN_AD_APP) return; // 새 앱 안에서만 (아이폰/PC의 선물 코드와 겹치지 않게)
@@ -2409,7 +2412,7 @@
         if (sessionStorage.getItem('test_free_mode') === 'true') return; // 이미 켜짐
         sessionStorage.setItem('test_free_mode', 'true');
         calculateUsageAndUpdateUI();
-        alert('테스트 모드 켜짐');
+        alert('테스트 모드 켜짐\n' + priceCheckResult);
       });
     });
     // [테스트 모드] 끝
