@@ -1,6 +1,6 @@
 {
-  "name": "내폰 사진 빠른 검색",
-  "short_name": "빠른 사진 검색",
+  "name": "사진 서랍",
+  "short_name": "사진 서랍",
   "description": "중요한 사진을 저장하고 빠르게 찾을 수 있는 검색창",
   "id": "/",
   "start_url": "/",
