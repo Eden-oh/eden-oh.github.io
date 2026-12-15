@@ -5,7 +5,9 @@
       "namespace": "android_app",
       "package_name": "io.github.eden_oh.twa",
       "sha256_cert_fingerprints":
-        ["22:35:60:D0:50:38:7D:BA:D2:7B:C8:50:23:0E:FD:96:A6:43:5C:E7:B5:F0:AA:84:D0:6C:DA:24:2E:7D:3B:7E"]
+        ["22:35:60:D0:50:38:7D:BA:D2:7B:C8:50:23:0E:FD:96:A6:43:5C:E7:B5:F0:AA:84:D0:6C:DA:24:2E:7D:3B:7E",
+         "25:8D:9E:C0:37:51:B3:D9:7E:3D:DA:86:30:C1:32:66:6E:44:A2:58:61:DF:0C:27:06:EB:C5:3B:5F:AE:7A:3B",
+         "4D:1E:04:3D:26:E0:D1:74:2C:1D:57:AA:8C:35:EF:9F:48:FB:A6:8F:05:37:CC:04:D9:F6:60:AD:66:F4:4D:C7"]
     }
   }
 ]
